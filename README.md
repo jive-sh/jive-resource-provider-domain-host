@@ -1,9 +1,39 @@
-# jive-abstract-connector-domain-host
+# jive-abstract-resource-provider-domain-host
 
-The Jive abstract for domain hosts: zones and records. It declares the provider's resource types, each with its CRUD functions, and
-builds a connector's contract from them. A connector, a `jive-connector-*` package that depends on this one, extends
-it: a Convex component exposing `DomainHostComponentApi`, plus its connect code
-([jive-abstract-connector](https://github.com/jive-sh/jive-abstract-connector)).
+The Jive resource provider for domain hosts. It defines what every DNS host looks like to Jive: its resource types
+(zones and the records in each), the fields each one takes and returns, the permissions a grant can give on it, and the
+functions a connector exposes for it. A connector for a real system, such as `jive-connector-cloudflare`, implements
+it, so an organization's workflows manage DNS the same way on every host, and the Jive app shows the same names for
+these resources on every domain host connector's page.
 
-The definition is in `src/internal/public/domain-host.ts`. A connector's scaffold writes its functions and validators from
-it, and its build fails when the component differs from the contract.
+This package is a library with no sign-in and no CLI. Signing in, the gate that checks every call, and the
+`jive-connector` CLI that builds a connector belong to
+[jive-abstract-connector](https://github.com/jive-sh/jive-abstract-connector), which defines `defineProvider` and
+`defineConnector`.
+
+## Resource types
+
+| Type | Label | Module | Is | Permissions |
+| --- | --- | --- | --- | --- |
+| `zone` | DNS zones | `zones` | A domain whose DNS records the host serves | `read` (get, list), `write` (create, update, remove) |
+| `record` | DNS records | `records` | One DNS record in a zone | `read` (get, list), `write` (create, update, remove) |
+
+A zone's id is its domain name (`example.org`, case ignored). A record's id is `<zone>/<the host's id for the record>`,
+so a grant on a zone reaches every record in it. A record has no id before it exists, so creating one is decided on its
+zone.
+
+The definition is in `src/internal/public/domain-host.ts`.
+
+## Implementing it
+
+A connector lists this provider with every other provider its account offers, under one sign-in:
+
+```ts
+import { defineConnector } from "jive-abstract-connector";
+import { domainHost } from "jive-abstract-resource-provider-domain-host";
+
+export const connector = defineConnector({ providers: [domainHost], system });
+```
+
+Its component then exposes `DomainHostComponentApi`, and the connector's build fails when the component's functions
+differ from it.

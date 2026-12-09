@@ -15,6 +15,8 @@ export const domainHost = defineProvider({
   resourceTypes: {
     zone: defineResourceType({
       module: "zones",
+      label: "DNS zones",
+      description: "Domains whose DNS records the host serves",
       spec: v.object({ name: v.string() }),
       resource: v.object({ id: v.string(), name: v.string(), nameServers: v.array(v.string()) }),
       changes: v.object({}),
@@ -29,6 +31,8 @@ export const domainHost = defineProvider({
     }),
     record: defineResourceType({
       module: "records",
+      label: "DNS records",
+      description: "The DNS records in each zone",
       spec: v.object({ zone: v.string(), ...recordFields, ttlSeconds: v.optional(v.number()) }),
       resource: v.object({ id: v.string(), zone: v.string(), ...recordFields, ttlSeconds: v.union(v.number(), v.null()) }),
       changes: v.object({ value: v.optional(v.string()), ttlSeconds: v.optional(v.number()) }),
