@@ -18,9 +18,12 @@ This package is a library with no sign-in and no CLI. Signing in, the gate that 
 | `zone` | DNS zones | `zones` | A domain whose DNS records the host serves | `read` (get, list), `write` (create, update, remove) |
 | `record` | DNS records | `records` | One DNS record in a zone | `read` (get, list), `write` (create, update, remove) |
 
-A zone's id is its domain name (`example.org`, case ignored). A record's id is `<zone>/<the host's id for the record>`,
-so a grant on a zone reaches every record in it. A record has no id before it exists, so creating one is decided on its
-zone.
+A zone's id is its domain name (`example.org`, case ignored). A record's id is `<zone>/<the host's id for the record>`.
+Creating a record requires `write` on the `record` type for that zone. Listing requires `read` on every `record`
+and uses the zone to limit the results. To read or update one record, grant permission on that record's full ID.
+
+To update one record, a workflow declares a named `record` with `write` permission. The workflow's organization
+binds that name to the record's id on its own domain host connector.
 
 The definition is in `src/internal/public/domain-host.ts`.
 
