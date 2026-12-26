@@ -2,12 +2,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { Infer } from "convex/values";
 import { Option, Result, Schema } from "effect";
-import {
-  extractResourceProviderManifest,
-  isSafeId,
-  ResourceProviderManifestSchema,
-  validateResourceProvider,
-} from "jive-abstract-resource-provider";
+import { extractResourceProviderManifest, isSafeId, ResourceProviderManifestSchema, validateResourceProvider } from "jive-abstract-resource-provider";
 import * as providerModule from "./index";
 import { domainHost, type DomainHostComponentApi } from "./index";
 
@@ -98,7 +93,18 @@ describe("what a grant on a zone or a record is checked against", () => {
   });
 
   test("a name that is no domain is refused, wherever it says which zone is meant", () => {
-    for (const name of ["", "*", "..", "localhost", ".example.org", "example.org.", "example..org", "example.org/www", "exa mple.org", `${"a".repeat(250)}.org`]) {
+    for (const name of [
+      "",
+      "*",
+      "..",
+      "localhost",
+      ".example.org",
+      "example.org.",
+      "example..org",
+      "example.org/www",
+      "exa mple.org",
+      `${"a".repeat(250)}.org`,
+    ]) {
       expect(zone.id.parseId(name)).toEqual(Option.none());
       expect(zone.createdIn.readId({ name })).toEqual(Option.none());
       expect(record.createdIn.readId({ zone: name, ...fields })).toEqual(Option.none());

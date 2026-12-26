@@ -3,7 +3,14 @@ import { defineResourceProvider, defineResourceType, segmentedId, type Component
 
 const ZONE = /^(?=.{1,253}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/;
 const zoneId = segmentedId({ parts: [{ name: "zone", allowed: ZONE }], ignoresCase: true, reach: "zone" });
-const recordId = segmentedId({ parts: [{ name: "zone", allowed: ZONE }, { name: "record", allowed: /^[A-Za-z0-9_-]+$/ }], ignoresCase: false, reach: "zone" });
+const recordId = segmentedId({
+  parts: [
+    { name: "zone", allowed: ZONE },
+    { name: "record", allowed: /^[A-Za-z0-9_-]+$/ },
+  ],
+  ignoresCase: false,
+  reach: "zone",
+});
 
 const recordFields = { name: v.string(), type: v.string(), value: v.string() };
 
