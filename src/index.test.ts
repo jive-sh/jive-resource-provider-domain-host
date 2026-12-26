@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { Result, Schema } from "effect";
+import type { Infer } from "convex/values";
+import { Option, Result, Schema } from "effect";
 import {
   extractResourceProviderManifest,
   isSafeId,
@@ -10,88 +11,65 @@ import {
 import * as providerModule from "./index";
 import { domainHost, type DomainHostComponentApi } from "./index";
 
-type AssertEqual<Actual, Expected> =
-  (<T>() => T extends Actual ? 1 : 2) extends (<T>() => T extends Expected ? 1 : 2) ? true : false;
+/** What a listing under a parent is decided on. */
+const placeListed = <Place extends object>(listed: Place | "everything"): Place =>
+  listed === "everything" ? expect.unreachable("the type is listed under a parent") : listed;
 
-const assertType = <Check extends true>(_proof?: Check): void => {};
+const example = { id: "example.org", reach: "example.org", parts: { zone: "Example.ORG" } };
+const www = { id: "Example.ORG/Rec_123", reach: "example.org", parts: { zone: "Example.ORG", record: "Rec_123" } };
 
 describe("domain-host resource types and ids", () => {
   test("zone id parses domains case-insensitively and rejects invalid names", () => {
     const { zone } = domainHost.resourceTypes;
-    const parsed = zone.id.parse("Example.ORG");
-    expect(parsed).not.toBeNull();
-    expect(parsed!.id).toBe("example.org");
-    expect(parsed!.reach).toBe("example.org");
-    expect(parsed!.parts).toEqual({ zone: "Example.ORG" });
-    expect(isSafeId(parsed!)).toBe(true);
+    expect(zone.id.parseId("Example.ORG")).toEqual(Option.some(example));
+    expect(isSafeId(example)).toBe(true);
 
-    expect(zone.id.parse("localhost")).toBeNull();
-    expect(zone.id.parse(".example.org")).toBeNull();
-    expect(zone.id.parse("example.org/sub")).toBeNull();
-    expect(zone.id.parse("*")).toBeNull();
+    for (const text of ["localhost", ".example.org", "example.org/sub", "*"]) expect(zone.id.parseId(text)).toEqual(Option.none());
 
     const spec = { name: "Example.ORG" };
-    const createdIn = zone.createdIn.read(spec);
-    expect(createdIn).toEqual(parsed);
-    expect(zone.createdIn.write(spec, createdIn!)).toEqual(spec);
-    expect(zone.listedIn.read({})).toBe("everything");
-    expect(zone.idAfter(parsed!, {})).toBe("unchanged");
+    expect(zone.createdIn.readId(spec)).toEqual(Option.some(example));
+    expect(zone.createdIn.write(spec, example)).toEqual(spec);
+    expect(zone.listedIn).toBe("everything");
+    expect(zone.idAfterChanges(example, {})).toBe("unchanged");
   });
 
   test("record id preserves case and scopes creation and listing to its zone", () => {
     const { record } = domainHost.resourceTypes;
-    const parsed = record.id.parse("Example.ORG/Rec_123");
-    expect(parsed).not.toBeNull();
-    expect(parsed!.id).toBe("Example.ORG/Rec_123");
-    expect(parsed!.reach).toBe("example.org");
-    expect(parsed!.parts).toEqual({ zone: "Example.ORG", record: "Rec_123" });
-    expect(isSafeId(parsed!)).toBe(true);
+    expect(record.id.parseId("Example.ORG/Rec_123")).toEqual(Option.some(www));
+    expect(isSafeId(www)).toBe(true);
 
-    expect(record.id.parse("example.org")).toBeNull();
-    expect(record.id.parse("example.org/a/b")).toBeNull();
-    expect(record.id.parse("example.org/bad.id")).toBeNull();
+    for (const text of ["example.org", "example.org/a/b", "example.org/bad.id"]) expect(record.id.parseId(text)).toEqual(Option.none());
 
+    const place = { id: "example.org", reach: "example.org", parts: { zone: "example.org" } };
     const spec = { zone: "example.org", name: "www", type: "A", value: "192.0.2.1", ttlSeconds: 300 };
-    const createdIn = record.createdIn.read(spec);
-    expect(createdIn).not.toBeNull();
-    expect(createdIn!.id).toBe("example.org");
-    expect(record.createdIn.write(spec, createdIn!)).toEqual(spec);
+    expect(record.createdIn.readId(spec)).toEqual(Option.some(place));
+    expect(record.createdIn.write(spec, place)).toEqual(spec);
 
-    const listedIn = record.listedIn.read({ zone: "example.org" });
-    expect(listedIn).toEqual(createdIn);
-    expect(record.listedIn.write({ zone: "other.org" }, createdIn!)).toEqual({ zone: "example.org" });
-    expect(record.idAfter(parsed!, { value: "192.0.2.2" })).toBe("unchanged");
+    const listedIn = placeListed(record.listedIn);
+    expect(listedIn.readId({ zone: "example.org" })).toEqual(Option.some(place));
+    expect(listedIn.write({ zone: "other.org" }, place)).toEqual({ zone: "example.org" });
+    expect(record.idAfterChanges(www, { value: "192.0.2.2" })).toBe("unchanged");
   });
 });
 
 describe("jive-abstract-resource-provider contract validation", () => {
-  test("extractResourceProviderManifest discovers domainHost as the single provider export", () => {
-    const extracted = extractResourceProviderManifest({
-      packageName: "jive-resource-provider-domain-host",
-      entry: providerModule,
-    });
-    expect(Result.isSuccess(extracted)).toBe(true);
-    if (Result.isFailure(extracted)) return;
+  const source = { packageName: "jive-resource-provider-domain-host", maybeConfiguredKind: Option.none() };
 
-    const manifest = extracted.success;
+  test("extractResourceProviderManifest discovers domainHost as the single provider export", () => {
+    const manifest = Result.getOrThrow(extractResourceProviderManifest({ ...source, entry: providerModule }));
     expect(manifest.kind).toBe("domain-host");
     expect(manifest.exportName).toBe("domainHost");
-    expect(manifest.resourceTypes.map((rt) => rt.name)).toEqual(["zone", "record"]);
-    expect(manifest.resourceTypes.map((rt) => rt.module)).toEqual(["zones", "records"]);
-    expect(manifest.resourceTypes[0]!.idParts).toEqual(["zone"]);
-    expect(manifest.resourceTypes[1]!.idParts).toEqual(["zone", "record"]);
+    expect(manifest.resourceTypes.map(({ name, module, idParts }) => ({ name, module, idParts }))).toEqual([
+      { name: "zone", module: "zones", idParts: Option.some(["zone"]) },
+      { name: "record", module: "records", idParts: Option.some(["zone", "record"]) },
+    ]);
 
-    expect(() =>
-      Schema.decodeUnknownSync(ResourceProviderManifestSchema, { onExcessProperty: "error" })(manifest),
-    ).not.toThrow();
+    const published = Schema.encodeSync(ResourceProviderManifestSchema)(manifest);
+    expect(Schema.decodeUnknownSync(ResourceProviderManifestSchema, { onExcessProperty: "error" })(published)).toEqual(manifest);
   });
 
   test("validateResourceProvider succeeds directly on domainHost", () => {
-    const validated = validateResourceProvider({
-      provider: domainHost,
-      exportName: "domainHost",
-      packageName: "jive-resource-provider-domain-host",
-    });
+    const validated = validateResourceProvider({ ...source, provider: domainHost, exportName: "domainHost" });
     expect(Result.isSuccess(validated)).toBe(true);
   });
 });
@@ -99,13 +77,60 @@ describe("jive-abstract-resource-provider contract validation", () => {
 describe("DomainHostComponentApi", () => {
   test("type-checks component modules and resource shapes", () => {
     type Api = DomainHostComponentApi;
-    assertType<AssertEqual<keyof Api, "connection" | "zones" | "records">>();
-    assertType<AssertEqual<FunctionArgs<Api["records"]["create"]>["spec"]["zone"], string>>();
-    assertType<
-      AssertEqual<
-        Extract<FunctionReturnType<Api["records"]["get"]>, { status: "found" }>["resource"]["ttlSeconds"],
-        number | null
-      >
-    >();
+    type Found = Extract<FunctionReturnType<Api["records"]["get"]>, { status: "found" }>["resource"];
+    const { ttlSeconds } = domainHost.resourceTypes.record.resource.fields;
+
+    expectTypeOf<keyof Api>().toEqualTypeOf<"connection" | "zones" | "records">();
+    expectTypeOf<FunctionArgs<Api["records"]["create"]>["spec"]["zone"]>().toEqualTypeOf<string>();
+    expectTypeOf<Found["ttlSeconds"]>().toEqualTypeOf<Infer<typeof ttlSeconds>>();
+    expect(ttlSeconds.members.map(({ kind }) => kind)).toEqual(["float64", "null"]);
+  });
+});
+
+describe("what a grant on a zone or a record is checked against", () => {
+  const { zone, record } = domainHost.resourceTypes;
+  const recordListedIn = placeListed(record.listedIn);
+  const fields = { name: "www", type: "A", value: "192.0.2.1" };
+
+  test("the parts of an id give the same id back", () => {
+    expect(zone.id.fromParts(example.parts)).toEqual(Option.some(example));
+    expect(record.id.fromParts(www.parts)).toEqual(Option.some(www));
+  });
+
+  test("a name that is no domain is refused, wherever it says which zone is meant", () => {
+    for (const name of ["", "*", "..", "localhost", ".example.org", "example.org.", "example..org", "example.org/www", "exa mple.org", `${"a".repeat(250)}.org`]) {
+      expect(zone.id.parseId(name)).toEqual(Option.none());
+      expect(zone.createdIn.readId({ name })).toEqual(Option.none());
+      expect(record.createdIn.readId({ zone: name, ...fields })).toEqual(Option.none());
+      expect(recordListedIn.readId({ zone: name })).toEqual(Option.none());
+    }
+  });
+
+  test("an id no record can have is refused", () => {
+    for (const text of ["", "*", "example.org", "example.org/", "example.org/*", "example.org/..", "localhost/Rec_123", "example.org/a/b"]) {
+      expect(record.id.parseId(text)).toEqual(Option.none());
+    }
+  });
+
+  test("a zone is created under the name that was checked", () => {
+    expect(zone.createdIn.id).toBe(zone.id);
+    expect(zone.createdIn.write({ name: "other.org" }, example)).toEqual({ name: "Example.ORG" });
+  });
+
+  test("a record is created in, and records are listed under, the zone that was checked", () => {
+    expect(record.createdIn.id).toBe(zone.id);
+    expect(recordListedIn.id).toBe(zone.id);
+    expect(record.createdIn.readId({ zone: "Example.ORG", ...fields })).toEqual(Option.some(example));
+    expect(record.createdIn.write({ zone: "other.org", ...fields, ttlSeconds: 300 }, example)).toEqual({ zone: "Example.ORG", ...fields, ttlSeconds: 300 });
+    expect(recordListedIn.write({ zone: "other.org" }, example)).toEqual({ zone: "Example.ORG" });
+  });
+
+  test("reading needs read, and every change needs write", () => {
+    const requires = { create: "write", get: "read", list: "read", update: "write", remove: "write" } as const;
+    for (const { permissions, requires: needed, operations } of [zone, record]) {
+      expect(permissions).toEqual(["read", "write"]);
+      expect(needed).toEqual(requires);
+      expect(operations).toEqual({});
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { defineResourceProvider, defineResourceType, segmentedId, type ProviderComponentApi } from "jive-abstract-resource-provider";
+import { defineResourceProvider, defineResourceType, segmentedId, type ComponentName, type ProviderComponentApi } from "jive-abstract-resource-provider";
 
 const ZONE = /^(?=.{1,253}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/;
 const zoneId = segmentedId({ parts: [{ name: "zone", allowed: ZONE }], ignoresCase: true, reach: "zone" });
@@ -22,9 +22,9 @@ export const domainHost = defineResourceProvider({
       changes: v.object({}),
       parent: v.object({}),
       id: zoneId,
-      createdIn: { id: zoneId, read: ({ name }) => zoneId.ofParts({ zone: name }), write: (spec, { parts }) => ({ ...spec, name: parts["zone"]! }) },
-      listedIn: { id: null, read: () => "everything", write: (parent) => parent },
-      idAfter: () => "unchanged",
+      createdIn: { id: zoneId, readId: ({ name }) => zoneId.fromParts({ zone: name }), write: (spec, { parts }) => ({ ...spec, name: parts.zone }) },
+      listedIn: "everything",
+      idAfterChanges: () => "unchanged",
       permissions: ["read", "write"],
       requires: { create: "write", get: "read", list: "read", update: "write", remove: "write" },
       operations: {},
@@ -39,9 +39,9 @@ export const domainHost = defineResourceProvider({
       parent: v.object({ zone: v.string() }),
       // A record has no id before it exists, so creating one is decided on its zone.
       id: recordId,
-      createdIn: { id: zoneId, read: ({ zone }) => zoneId.parse(zone), write: (spec, { parts }) => ({ ...spec, zone: parts["zone"]! }) },
-      listedIn: { id: zoneId, read: ({ zone }) => zoneId.parse(zone), write: (parent, { parts }) => ({ ...parent, zone: parts["zone"]! }) },
-      idAfter: () => "unchanged",
+      createdIn: { id: zoneId, readId: ({ zone }) => zoneId.parseId(zone), write: (spec, { parts }) => ({ ...spec, zone: parts.zone }) },
+      listedIn: { id: zoneId, readId: ({ zone }) => zoneId.parseId(zone), write: (parent, { parts }) => ({ ...parent, zone: parts.zone }) },
+      idAfterChanges: () => "unchanged",
       permissions: ["read", "write"],
       requires: { create: "write", get: "read", list: "read", update: "write", remove: "write" },
       operations: {},
@@ -50,4 +50,4 @@ export const domainHost = defineResourceProvider({
 });
 
 /** The functions a domain host connector exposes, as the build checks them. */
-export type DomainHostComponentApi<Name extends string | undefined = string | undefined> = ProviderComponentApi<typeof domainHost, Name>;
+export type DomainHostComponentApi<Name extends ComponentName = ComponentName> = ProviderComponentApi<typeof domainHost, Name>;
