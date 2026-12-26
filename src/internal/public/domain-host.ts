@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { defineProvider, defineResourceType, segmentedId, type ProviderComponentApi } from "jive-abstract-connector";
+import { defineResourceProvider, defineResourceType, segmentedId, type ProviderComponentApi } from "jive-abstract-resource-provider";
 
 const ZONE = /^(?=.{1,253}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/;
 const zoneId = segmentedId({ parts: [{ name: "zone", allowed: ZONE }], ignoresCase: true, reach: "zone" });
@@ -10,7 +10,7 @@ const recordFields = { name: v.string(), type: v.string(), value: v.string() };
 /** A zone's name is its id; a record's is "<zone>/<record id on the host>". */
 
 /** A domain host: the zones it holds and the records in each. */
-export const domainHost = defineProvider({
+export const domainHost = defineResourceProvider({
   kind: "domain-host",
   resourceTypes: {
     zone: defineResourceType({
