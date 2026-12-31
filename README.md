@@ -17,10 +17,17 @@ Signing in, the gate that checks every call, and `defineConnector` belong to
 | --- | --- | --- | --- | --- |
 | `zone` | DNS zones | `zones` | A domain whose DNS records the host serves | `read` (get, list), `write` (create, update, remove) |
 | `record` | DNS records | `records` | One DNS record in a zone | `read` (get, list), `write` (create, update, remove) |
+| `recordSet` | DNS record sets | `recordSets` | A DNS RRset in a zone (`<zone>/<name>/<type>`) | `read` (get, list), `write` (create, update, remove) |
 
 A zone's id is its domain name (`example.org`, case ignored). A record's id is `<zone>/<the host's id for the record>`.
 Creating a record requires `write` on the `record` type for that zone. Listing requires `read` on every `record`
 and uses the zone to limit the results. To read or update one record, grant permission on that record's full ID.
+
+A record set's id is `<zone>/<relative owner name>/<record type>` (case ignored), using `@` for the zone apex and one of
+`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `SRV`, `CAA`, or `NS` for the type (for example, `example.org/docs/cname` or
+`example.org/@/a`). Because a record set is created, read, updated, and removed under its own ID, an organization can
+grant a deploy job or workflow least-privilege `read`/`write` access to a single hostname and record type without
+granting wildcard or zone-wide access to other DNS records.
 
 To update one record, a workflow declares a named `record` with `write` permission. The workflow's organization
 binds that name to the record's id on its own domain host connector.
