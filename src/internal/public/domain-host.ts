@@ -33,6 +33,10 @@ export const domainHost = defineResourceProvider({
       listedIn: "everything",
       idAfterChanges: () => "unchanged",
       permissions: ["read", "write"],
+      permissionCapabilities: {
+        read: ["Read DNS zone details and name servers", "List DNS zones"],
+        write: ["Create DNS zones", "Update DNS zones", "Delete DNS zones"],
+      },
       requires: { create: "write", get: "read", list: "read", update: "write", remove: "write" },
       operations: {},
     }),
@@ -50,6 +54,10 @@ export const domainHost = defineResourceProvider({
       listedIn: { id: zoneId, readId: ({ zone }) => zoneId.parseId(zone), write: (parent, { parts }) => ({ ...parent, zone: parts.zone }) },
       idAfterChanges: () => "unchanged",
       permissions: ["read", "write"],
+      permissionCapabilities: {
+        read: ["Read DNS record details, values, and TTLs", "List DNS records in a zone"],
+        write: ["Create DNS records in a zone", "Update DNS record values and TTLs", "Delete DNS records"],
+      },
       requires: { create: "write", get: "read", list: "read", update: "write", remove: "write" },
       operations: {},
     }),

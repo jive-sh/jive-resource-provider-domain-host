@@ -61,6 +61,15 @@ describe("jive-abstract-resource-provider contract validation", () => {
 
     const published = Schema.encodeSync(ResourceProviderManifestSchema)(manifest);
     expect(Schema.decodeUnknownSync(ResourceProviderManifestSchema, { onExcessProperty: "error" })(published)).toEqual(manifest);
+
+    expect(manifest.resourceTypes.map(({ name, permissionCapabilities }) => ({ name, permissionCapabilities }))).toEqual([
+      { name: "zone", permissionCapabilities: Option.some(domainHost.resourceTypes.zone.permissionCapabilities) },
+      { name: "record", permissionCapabilities: Option.some(domainHost.resourceTypes.record.permissionCapabilities) },
+    ]);
+    expect(published.resourceTypes.map((type) => ({ name: type.name, permissionCapabilities: Option.fromUndefinedOr(type.permissionCapabilities) }))).toEqual([
+      { name: "zone", permissionCapabilities: Option.some(domainHost.resourceTypes.zone.permissionCapabilities) },
+      { name: "record", permissionCapabilities: Option.some(domainHost.resourceTypes.record.permissionCapabilities) },
+    ]);
   });
 
   test("validateResourceProvider succeeds directly on domainHost", () => {
@@ -138,5 +147,26 @@ describe("what a grant on a zone or a record is checked against", () => {
       expect(needed).toEqual(requires);
       expect(operations).toEqual({});
     }
+  });
+
+  test("every resource type declares non-empty permissionCapabilities covering every declared permission", () => {
+    for (const resourceType of Object.values(domainHost.resourceTypes)) {
+      const capabilities: Readonly<Record<string, ReadonlyArray<string>>> = resourceType.permissionCapabilities;
+      const entries = Object.entries(capabilities);
+      expect(entries.map(([permission]) => permission)).toEqual([...resourceType.permissions]);
+      for (const [, bullets] of entries) {
+        expect(bullets.length).toBeGreaterThan(0);
+        for (const bullet of bullets) expect(bullet.trim().length).toBeGreaterThan(0);
+      }
+    }
+
+    expect(zone.permissionCapabilities).toEqual({
+      read: ["Read DNS zone details and name servers", "List DNS zones"],
+      write: ["Create DNS zones", "Update DNS zones", "Delete DNS zones"],
+    });
+    expect(record.permissionCapabilities).toEqual({
+      read: ["Read DNS record details, values, and TTLs", "List DNS records in a zone"],
+      write: ["Create DNS records in a zone", "Update DNS record values and TTLs", "Delete DNS records"],
+    });
   });
 });
