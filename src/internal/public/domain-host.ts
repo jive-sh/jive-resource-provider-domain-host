@@ -28,8 +28,8 @@ export const recordSetId = segmentedId({
   reach: "zone",
 });
 
-const recordFields = { name: v.string(), type: v.string(), value: v.string() };
-const recordSetFields = { name: v.string(), type: v.string(), values: v.array(v.string()) };
+const recordFields = { name: v.string(), type: v.string(), value: v.string(), proxied: v.optional(v.boolean()) };
+const recordSetFields = { name: v.string(), type: v.string(), values: v.array(v.string()), proxied: v.optional(v.boolean()) };
 
 /** A zone's name is its id; a record's is "<zone>/<record id on the host>"; a record set's is "<zone>/<relative name>/<type>". */
 
@@ -42,7 +42,7 @@ export const domainHost = defineResourceProvider({
       label: "DNS zones",
       description: "Domains whose DNS records the host serves",
       spec: v.object({ name: v.string() }),
-      resource: v.object({ id: v.string(), name: v.string(), nameServers: v.array(v.string()) }),
+      resource: v.object({ id: v.string(), name: v.string(), nameServers: v.array(v.string()), immutableId: v.optional(v.string()) }),
       changes: v.object({}),
       parent: v.object({}),
       id: zoneId,
@@ -63,7 +63,7 @@ export const domainHost = defineResourceProvider({
       description: "The DNS records in each zone",
       spec: v.object({ zone: v.string(), ...recordFields, ttlSeconds: v.optional(v.number()) }),
       resource: v.object({ id: v.string(), zone: v.string(), ...recordFields, ttlSeconds: v.union(v.number(), v.null()) }),
-      changes: v.object({ value: v.optional(v.string()), ttlSeconds: v.optional(v.number()) }),
+      changes: v.object({ value: v.optional(v.string()), ttlSeconds: v.optional(v.number()), proxied: v.optional(v.boolean()) }),
       parent: v.object({ zone: v.string() }),
       // A record has no id before it exists, so creating one is decided on its zone.
       id: recordId,
@@ -84,7 +84,7 @@ export const domainHost = defineResourceProvider({
       description: "DNS record sets in each zone, addressed by zone, relative owner name, and record type",
       spec: v.object({ zone: v.string(), ...recordSetFields, ttlSeconds: v.optional(v.number()) }),
       resource: v.object({ id: v.string(), zone: v.string(), ...recordSetFields, ttlSeconds: v.union(v.number(), v.null()) }),
-      changes: v.object({ values: v.optional(v.array(v.string())), ttlSeconds: v.optional(v.number()) }),
+      changes: v.object({ values: v.optional(v.array(v.string())), ttlSeconds: v.optional(v.number()), proxied: v.optional(v.boolean()) }),
       parent: v.object({ zone: v.string() }),
       id: recordSetId,
       createdIn: {

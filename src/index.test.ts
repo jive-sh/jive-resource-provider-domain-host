@@ -141,6 +141,93 @@ describe("DomainHostComponentApi", () => {
     expect(ttlSeconds.members.map(({ kind }) => kind)).toEqual(["float64", "null"]);
     expect(recordSetTtlSeconds.members.map(({ kind }) => kind)).toEqual(["float64", "null"]);
   });
+
+  test("validates optional zone immutableId and record/recordSet proxied fields", () => {
+    type Api = DomainHostComponentApi;
+    type FoundZone = Extract<FunctionReturnType<Api["zones"]["get"]>, { status: "found" }>["resource"];
+    type RecordSpec = FunctionArgs<Api["records"]["create"]>["spec"];
+    type FoundRecord = Extract<FunctionReturnType<Api["records"]["get"]>, { status: "found" }>["resource"];
+    type RecordChanges = FunctionArgs<Api["records"]["update"]>["changes"];
+    type RecordSetSpec = FunctionArgs<Api["recordSets"]["create"]>["spec"];
+    type FoundRecordSet = Extract<FunctionReturnType<Api["recordSets"]["get"]>, { status: "found" }>["resource"];
+    type RecordSetChanges = FunctionArgs<Api["recordSets"]["update"]>["changes"];
+
+    const { zone, record, recordSet } = domainHost.resourceTypes;
+    const { immutableId } = zone.resource.fields;
+    const proxiedValidators = [
+      record.spec.fields.proxied,
+      record.resource.fields.proxied,
+      record.changes.fields.proxied,
+      recordSet.spec.fields.proxied,
+      recordSet.resource.fields.proxied,
+      recordSet.changes.fields.proxied,
+    ];
+
+    expect(immutableId.kind).toBe("string");
+    expect(immutableId.isOptional).toBe("optional");
+    for (const proxied of proxiedValidators) {
+      expect(proxied.kind).toBe("boolean");
+      expect(proxied.isOptional).toBe("optional");
+    }
+
+    expectTypeOf<FoundZone>().toEqualTypeOf<Infer<typeof zone.resource>>();
+    expectTypeOf<FoundZone["immutableId"]>().toEqualTypeOf<Infer<typeof zone.resource>["immutableId"]>();
+    expectTypeOf<RecordSpec>().toEqualTypeOf<Infer<typeof record.spec>>();
+    expectTypeOf<RecordSpec["proxied"]>().toEqualTypeOf<Infer<typeof record.spec>["proxied"]>();
+    expectTypeOf<FoundRecord>().toEqualTypeOf<Infer<typeof record.resource>>();
+    expectTypeOf<FoundRecord["proxied"]>().toEqualTypeOf<Infer<typeof record.resource>["proxied"]>();
+    expectTypeOf<RecordChanges>().toEqualTypeOf<Infer<typeof record.changes>>();
+    expectTypeOf<RecordChanges["proxied"]>().toEqualTypeOf<Infer<typeof record.changes>["proxied"]>();
+    expectTypeOf<RecordSetSpec>().toEqualTypeOf<Infer<typeof recordSet.spec>>();
+    expectTypeOf<RecordSetSpec["proxied"]>().toEqualTypeOf<Infer<typeof recordSet.spec>["proxied"]>();
+    expectTypeOf<FoundRecordSet>().toEqualTypeOf<Infer<typeof recordSet.resource>>();
+    expectTypeOf<FoundRecordSet["proxied"]>().toEqualTypeOf<Infer<typeof recordSet.resource>["proxied"]>();
+    expectTypeOf<RecordSetChanges>().toEqualTypeOf<Infer<typeof recordSet.changes>>();
+    expectTypeOf<RecordSetChanges["proxied"]>().toEqualTypeOf<Infer<typeof recordSet.changes>["proxied"]>();
+
+    const cfZoneId = "023e105f4ecef8ad9ca31a8372d0c353";
+    const zoneWithoutId: FoundZone = { id: "example.org", name: "example.org", nameServers: ["ns1.example.net"] };
+    const zoneWithId: FoundZone = { id: "example.org", name: "example.org", nameServers: ["ns1.example.net"], immutableId: cfZoneId };
+    expect(Option.fromUndefinedOr(zoneWithoutId.immutableId)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(zoneWithId.immutableId)).toEqual(Option.some(cfZoneId));
+
+    const recordBase = { zone: "example.org", name: "www", type: "A", value: "192.0.2.1" };
+    const recordSpecPlain: RecordSpec = { ...recordBase };
+    const recordSpecProxied: RecordSpec = { ...recordBase, ttlSeconds: 300, proxied: true };
+    const recordPlain: FoundRecord = { id: "example.org/rec_1", ...recordBase, ttlSeconds: 300 };
+    const recordProxied: FoundRecord = { id: "example.org/rec_1", ...recordBase, ttlSeconds: 300, proxied: false };
+    const recordChangesPlain: RecordChanges = { value: "192.0.2.2" };
+    const recordChangesProxied: RecordChanges = { proxied: true };
+    expect(Option.fromUndefinedOr(recordSpecPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(recordSpecProxied.proxied)).toEqual(Option.some(true));
+    expect(Option.fromUndefinedOr(recordPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(recordProxied.proxied)).toEqual(Option.some(false));
+    expect(Option.fromUndefinedOr(recordChangesPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(recordChangesProxied.proxied)).toEqual(Option.some(true));
+    expect(record.createdIn.write(recordSpecPlain, example)).toEqual({ ...recordBase, zone: "Example.ORG" });
+    expect(record.createdIn.write(recordSpecProxied, example)).toEqual({ ...recordBase, zone: "Example.ORG", ttlSeconds: 300, proxied: true });
+    expect(record.idAfterChanges(www, recordChangesPlain)).toBe("unchanged");
+    expect(record.idAfterChanges(www, recordChangesProxied)).toBe("unchanged");
+
+    const setBase = { zone: "Example.ORG", name: "Docs", type: "CNAME", values: ["jive-sh-docs.pages.dev"] };
+    const setSpecPlain: RecordSetSpec = { ...setBase };
+    const setSpecProxied: RecordSetSpec = { ...setBase, ttlSeconds: 300, proxied: true };
+    const setPlain: FoundRecordSet = { id: "example.org/docs/cname", ...setBase, ttlSeconds: 300 };
+    const setProxied: FoundRecordSet = { id: "example.org/docs/cname", ...setBase, ttlSeconds: 300, proxied: false };
+    const setChangesPlain: RecordSetChanges = { values: ["other.pages.dev"] };
+    const setChangesProxied: RecordSetChanges = { proxied: true };
+    expect(Option.fromUndefinedOr(setSpecPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(setSpecProxied.proxied)).toEqual(Option.some(true));
+    expect(Option.fromUndefinedOr(setPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(setProxied.proxied)).toEqual(Option.some(false));
+    expect(Option.fromUndefinedOr(setChangesPlain.proxied)).toEqual(Option.none());
+    expect(Option.fromUndefinedOr(setChangesProxied.proxied)).toEqual(Option.some(true));
+    expect(recordSet.createdIn.readId(setSpecProxied)).toEqual(Option.some(docsCname));
+    const unrewrittenSetSpec = { ...setBase, zone: "other.org", name: "other", type: "TXT", ttlSeconds: 300, proxied: true };
+    expect(recordSet.createdIn.write(unrewrittenSetSpec, docsCname)).toEqual(setSpecProxied);
+    expect(recordSet.idAfterChanges(docsCname, setChangesPlain)).toBe("unchanged");
+    expect(recordSet.idAfterChanges(docsCname, setChangesProxied)).toBe("unchanged");
+  });
 });
 
 describe("what a grant on a zone, record, or recordSet is checked against", () => {
