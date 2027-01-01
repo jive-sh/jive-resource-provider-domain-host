@@ -29,6 +29,12 @@ A record set's id is `<zone>/<relative owner name>/<record type>` (case ignored)
 grant a deploy job or workflow least-privilege `read`/`write` access to a single hostname and record type without
 granting wildcard or zone-wide access to other DNS records.
 
+A `zone` resource may include an optional `immutableId` for the host-assigned immutable zone identifier (for example,
+Cloudflare's 32-hex zone ID), letting callers pass explicit zone identifiers without requiring zone listing permissions.
+Both `record` and `recordSet` accept and return an optional `proxied` boolean across `spec`, `resource`, and `changes`:
+omitting `spec.proxied` defaults to DNS-only, omitting `changes.proxied` preserves the current setting, and non-proxying
+DNS hosts omit `resource.proxied`.
+
 To update one record, a workflow declares a named `record` with `write` permission. The workflow's organization
 binds that name to the record's id on its own domain host connector.
 
